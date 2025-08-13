@@ -1,0 +1,275 @@
+import React, { useState, useEffect } from "react";
+
+// Protótipo UI: Sistema de Gestão de Igreja (funcional no navegador/mobile)
+// Uso: este componente é um protótipo front-end. Os dados são salvos localmente (localStorage)
+
+export default function IgrejaGestaoPrototype() {
+  const [user, setUser] = useState(null);
+  const [view, setView] = useState("dashboard");
+
+  // Dados simples em localStorage para protótipo
+  const [members, setMembers] = useState(() => JSON.parse(localStorage.getItem("members") || "[]"));
+  const [entries, setEntries] = useState(() => JSON.parse(localStorage.getItem("entries") || "[]"));
+  const [departments, setDepartments] = useState(() => JSON.parse(localStorage.getItem("departments") || "[]"));
+  const [events, setEvents] = useState(() => JSON.parse(localStorage.getItem("events") || "[]"));
+
+  useEffect(() => { localStorage.setItem("members", JSON.stringify(members)); }, [members]);
+  useEffect(() => { localStorage.setItem("entries", JSON.stringify(entries)); }, [entries]);
+  useEffect(() => { localStorage.setItem("departments", JSON.stringify(departments)); }, [departments]);
+  useEffect(() => { localStorage.setItem("events", JSON.stringify(events)); }, [events]);
+
+  // login simples (prototipo)
+  const login = (role = "admin") => setUser({ name: "Administrador", role });
+  const logout = () => { setUser(null); setView("dashboard"); };
+
+  // Membros
+  const addMember = (m) => setMembers(prev => [...prev, { id: Date.now(), ...m }]);
+  const removeMember = (id) => setMembers(prev => prev.filter(x => x.id !== id));
+
+  // Entradas financeiras (dízimo/oferta/contribuição)
+  const addEntry = (e) => setEntries(prev => [...prev, { id: Date.now(), date: new Date().toISOString(), ...e }]);
+
+  // Departamentos e eventos
+  const addDepartment = (d) => setDepartments(prev => [...prev, { id: Date.now(), ...d }]);
+  const addEvent = (ev) => setEvents(prev => [...prev, { id: Date.now(), ...ev }]);
+
+  // Exportar CSV
+  const exportCSV = (data, filename = "export.csv") => {
+    const keys = Object.keys(data[0] || {});
+    const rows = data.map(r => keys.map(k => JSON.stringify(r[k] ?? "")).join(","));
+    const csv = [keys.join(","), ...rows].join("
+");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+  };
+
+  // Pequena estatística
+  const totalThisMonth = () => {
+    const month = new Date().getMonth(); const year = new Date().getFullYear();
+    return entries.filter(e => { const d = new Date(e.date); return d.getMonth() === month && d.getFullYear() === year; })
+      .reduce((s, e) => s + Number(e.amount || 0), 0);
+  };
+
+  // UI simples e responsiva
+  if (!user) {
+    return (
+      <div style={{ fontFamily: 'Arial, sans-serif', padding: 16 }}>
+        <h1 style={{ fontSize: 22, marginBottom: 8 }}>Protótipo: Sistema de Gestão da Igreja</h1>
+        <p>Faça login rápido para testar (prototipo). Escolha um perfil:</p>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <button onClick={() => login('admin')} style={btnStyle}>Entrar como Administrador</button>
+          <button onClick={() => login('tesoureiro')} style={btnStyle}>Entrar como Tesoureiro</button>
+          <button onClick={() => login('secretario')} style={btnStyle}>Entrar como Secretário</button>
+        </div>
+        <hr style={{ marginTop: 20 }} />
+        <p style={{ fontSize: 13 }}>Dados salvos localmente no seu navegador. Ideal para testar no celular.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: 'Arial, sans-serif', padding: 12, maxWidth: 960, margin: '0 auto' }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Bem-vindo, {user.name} ({user.role})</h2>
+        <div>
+          <button onClick={() => setView('dashboard')} style={navBtn}>Dashboard</button>
+          <button onClick={() => setView('members')} style={navBtn}>Membros</button>
+          <button onClick={() => setView('finance')} style={navBtn}>Financeiro</button>
+          <button onClick={() => setView('departments')} style={navBtn}>Departamentos</button>
+          <button onClick={() => setView('events')} style={navBtn}>Agenda</button>
+          <button onClick={logout} style={{ ...navBtn, background: '#eee' }}>Sair</button>
+        </div>
+      </header>
+
+      <main style={{ marginTop: 14 }}>
+        {view === 'dashboard' && (
+          <div>
+            <h3>Resumo Rápido</h3>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <Card title="Membros" value={members.length} />
+              <Card title="Entradas este mês (Kz)" value={totalThisMonth()} />
+              <Card title="Departamentos" value={departments.length} />
+              <Card title="Próximos eventos" value={events.length} />
+            </div>
+
+            <section style={{ marginTop: 12 }}>
+              <h4>Últimas contribuições</h4>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid #ddd' }}>
+                    <th style={{ padding: 6 }}>Data</th><th>Tipo</th><th>Nome</th><th>Valor (Kz)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.slice().reverse().slice(0,6).map(e => (
+                    <tr key={e.id} style={{ borderBottom: '1px solid #f1f1f1' }}>
+                      <td style={{ padding: 6 }}>{new Date(e.date).toLocaleString()}</td>
+                      <td>{e.type}</td>
+                      <td>{e.name}</td>
+                      <td>{e.amount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </div>
+        )}
+
+        {view === 'members' && (
+          <div>
+            <h3>Cadastro de Membros</h3>
+            <AddMemberForm onAdd={addMember} />
+            <MemberList members={members} onRemove={removeMember} />
+          </div>
+        )}
+
+        {view === 'finance' && (
+          <div>
+            <h3>Registar Dízimos / Ofertas / Contribuições</h3>
+            <FinanceForm onAdd={addEntry} members={members} />
+            <div style={{ marginTop: 12 }}>
+              <h4>Relatórios</h4>
+              <button onClick={() => exportCSV(entries, 'entradas.csv')} style={btnStyle}>Exportar Entradas (CSV)</button>
+            </div>
+          </div>
+        )}
+
+        {view === 'departments' && (
+          <div>
+            <h3>Departamentos</h3>
+            <DepartmentForm onAdd={addDepartment} />
+            <DepartmentList departments={departments} />
+          </div>
+        )}
+
+        {view === 'events' && (
+          <div>
+            <h3>Agenda de Cultos e Eventos</h3>
+            <EventForm onAdd={addEvent} />
+            <EventList events={events} />
+          </div>
+        )}
+      </main>
+
+      <footer style={{ marginTop: 20, fontSize: 13, color: '#666' }}>
+        Protótipo funcional no navegador — pode ser transformado em app Android (APK) posteriormente.
+      </footer>
+    </div>
+  );
+}
+
+// ---------- Componentes auxiliares (simples) ----------
+const btnStyle = { padding: '8px 12px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 6 };
+const navBtn = { padding: '6px 8px', marginLeft: 6, background: '#fafafa', border: '1px solid #ddd', borderRadius: 6 };
+
+function Card({ title, value }) {
+  return (
+    <div style={{ background: '#fff', padding: 12, borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.05)', minWidth: 160 }}>
+      <div style={{ fontSize: 13, color: '#666' }}>{title}</div>
+      <div style={{ fontSize: 20, fontWeight: '600' }}>{value}</div>
+    </div>
+  );
+}
+
+function AddMemberForm({ onAdd }) {
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [dept, setDept] = useState('');
+  return (
+    <div style={{ marginTop: 8 }}>
+      <input placeholder="Nome" value={name} onChange={e => setName(e.target.value)} style={inputStyle} />
+      <input placeholder="Telefone" value={phone} onChange={e => setPhone(e.target.value)} style={inputStyle} />
+      <input placeholder="Departamento" value={dept} onChange={e => setDept(e.target.value)} style={inputStyle} />
+      <button onClick={() => { onAdd({ name, phone, department: dept }); setName(''); setPhone(''); setDept(''); }} style={btnStyle}>Adicionar Membro</button>
+    </div>
+  );
+}
+
+function MemberList({ members, onRemove }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr style={{ textAlign: 'left', borderBottom: '1px solid #eee' }}><th>Nome</th><th>Telefone</th><th>Departamento</th><th></th></tr>
+        </thead>
+        <tbody>
+          {members.map(m => (
+            <tr key={m.id} style={{ borderBottom: '1px solid #f6f6f6' }}>
+              <td style={{ padding: 8 }}>{m.name}</td>
+              <td>{m.phone}</td>
+              <td>{m.department}</td>
+              <td><button onClick={() => onRemove(m.id)} style={{ ...navBtn, background: '#fee' }}>Remover</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FinanceForm({ onAdd, members }) {
+  const [type, setType] = useState('Dízimo');
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  return (
+    <div style={{ marginTop: 8 }}>
+      <select value={type} onChange={e => setType(e.target.value)} style={inputStyle}>
+        <option>Dízimo</option>
+        <option>Oferta</option>
+        <option>Contribuição - Casa do Pastor</option>
+        <option>Outros</option>
+      </select>
+      <input placeholder="Nome do doador" value={name} onChange={e => setName(e.target.value)} list="members-datalist" style={inputStyle} />
+      <datalist id="members-datalist">
+        {members.map(m => <option key={m.id} value={m.name} />)}
+      </datalist>
+      <input placeholder="Valor (Kz)" value={amount} onChange={e => setAmount(e.target.value)} style={inputStyle} />
+      <button onClick={() => { if (!amount) return alert('Coloque um valor'); onAdd({ type, name, amount }); setAmount(''); setName(''); }} style={btnStyle}>Registar</button>
+    </div>
+  );
+}
+
+function DepartmentForm({ onAdd }) {
+  const [name, setName] = useState('');
+  return (
+    <div style={{ marginTop: 8 }}>
+      <input placeholder="Nome do departamento" value={name} onChange={e => setName(e.target.value)} style={inputStyle} />
+      <button onClick={() => { onAdd({ name }); setName(''); }} style={btnStyle}>Adicionar Departamento</button>
+    </div>
+  );
+}
+
+function DepartmentList({ departments }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <ul>
+        {departments.map(d => <li key={d.id} style={{ padding: 6, borderBottom: '1px solid #f0f0f0' }}>{d.name}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function EventForm({ onAdd }) {
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState('');
+  return (
+    <div style={{ marginTop: 8 }}>
+      <input placeholder="Título do evento" value={title} onChange={e => setTitle(e.target.value)} style={inputStyle} />
+      <input placeholder="Data e hora (YYYY-MM-DD HH:MM)" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
+      <button onClick={() => { onAdd({ title, date }); setTitle(''); setDate(''); }} style={btnStyle}>Adicionar Evento</button>
+    </div>
+  );
+}
+
+function EventList({ events }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <ul>
+        {events.map(ev => <li key={ev.id} style={{ padding: 6, borderBottom: '1px solid #f0f0f0' }}>{ev.title} — {ev.date}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+const inputStyle = { display: 'block', padding: 8, marginBottom: 8, width: '100%', maxWidth: 420, borderRadius: 6, border: '1px solid #ddd' };
